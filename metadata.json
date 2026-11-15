@@ -1,0 +1,13 @@
+{
+  "name": "GlyGuard AI",
+  "description": "An India-first, AI-powered diabetes management platform with voice-first accessibility for blind users and emergency alert systems.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation",
+    "bluetooth"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
