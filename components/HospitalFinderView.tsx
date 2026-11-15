@@ -12,7 +12,7 @@ import {
   calculateDistance
 } from '../services/hospitalService';
 import GoogleMapView from './GoogleMapView';
-import { useAccessibility } from './AccessibilityProvider';
+import { useAccessibility } from '../src/contexts/AccessibilityContext';
 
 const GOOGLE_MAPS_API_KEY =
   import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyDjgZlzCkGiONTsqAJ8dmATuiZqB0oV3KE';

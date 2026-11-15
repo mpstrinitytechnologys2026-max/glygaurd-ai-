@@ -15,6 +15,40 @@ const port = (process.env.PORT && process.env.PORT !== '8080') ? Number(process.
 
 app.use(express.json({ limit: '10mb' }));
 
+// CORS middleware for installed Android/iOS Capacitor APK clients calling this API
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https?:\/\/localhost(:\d+)?$/i,
+  /^https?:\/\/127\.0\.0\.1(:\d+)?$/i,
+  /^capacitor:\/\/localhost$/i,
+  /^ionic:\/\/localhost$/i,
+  /^https:\/\/[a-z0-9.-]+\.run\.app$/i,
+];
+
+const extraAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    const isAllowed =
+      extraAllowedOrigins.includes(origin) ||
+      ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+    if (isAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 // Server-side Gemini initialization with telemetry header
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -62,7 +96,7 @@ async function generateContentWithFallback(params: any) {
   try {
     return await ai.models.generateContent({
       ...params,
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
     });
   } catch (err: any) {
     try {
@@ -325,7 +359,7 @@ app.post('/api/parse-voice', async (req, res) => {
 // 4. Server-Side Streaming Endpoint
 app.post('/api/generate-stream', async (req, res) => {
   try {
-    const { prompt, contents, model = 'gemini-3.8-flash', systemInstruction } = req.body;
+    const { prompt, contents, model = 'gemini-4-hydrogen', systemInstruction } = req.body;
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -450,7 +484,10 @@ const isProduction = process.env.NODE_ENV === 'production';
 if (!isProduction) {
   const { createServer: createViteServer } = await import('vite');
   const vite = await createViteServer({
-    server: { middlewareMode: true },
+    server: {
+      middlewareMode: true,
+      hmr: { server },
+    },
     appType: 'spa',
   });
   app.use(vite.middlewares);

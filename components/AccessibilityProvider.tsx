@@ -1,18 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  AccessibilityContext, 
-  AccessibilityContextType, 
-  LanguageNotice, 
-  useAccessibility 
+import {
+  AccessibilityContext,
+  AccessibilityContextType,
+  LanguageNotice
 } from '../src/contexts/AccessibilityContext';
-import { 
-  translations, 
-  SUPPORTED_LANGUAGES, 
-  Language 
+import {
+  translations,
+  SUPPORTED_LANGUAGES,
+  Language
 } from '../src/translations';
-
-export { useAccessibility, AccessibilityContext };
-export type { AccessibilityContextType, LanguageNotice, Language };
 
 export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [highContrast, setHighContrast] = useState(false);

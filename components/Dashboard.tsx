@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { GlucoseReading, HealthInsight, PredictionPoint, WatchTelemetryPacket } from '../types';
 import { COLORS } from '../constants';
-import { useAccessibility } from './AccessibilityProvider';
+import { useAccessibility } from '../src/contexts/AccessibilityContext';
 
 interface DashboardProps {
   readings: GlucoseReading[];
@@ -191,8 +191,8 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
         </div>
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="h-72 w-full min-w-0">
+          <ResponsiveContainer width="100%" height={288} minWidth={0} initialDimension={{ width: 520, height: 288 }}>
             <ComposedChart data={combinedData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
               <XAxis dataKey="time" fontSize={10} tickMargin={10} minTickGap={20} />

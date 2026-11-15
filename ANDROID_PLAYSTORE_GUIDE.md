@@ -28,7 +28,28 @@ keyPassword=YOUR_KEY_PASSWORD
 
 ---
 
-## 3. Build the Release App Bundle (`.aab`)
+## 3. Build a Direct Sideloadable Android APK (`.apk`)
+For testing or downloading directly onto Android phones without Google Play:
+
+1. Initialize the native Android project once (creates `android/`):
+```bash
+npm run android:init
+```
+2. Build the web bundle pointing to your live HTTPS backend and generate the APK:
+```bash
+VITE_API_BASE_URL=https://your-deployed-domain npm run android:apk
+```
+The installable APK will be generated at:
+`android/app/build/outputs/apk/debug/app-debug.apk`
+
+For a signed release APK (using your `android/keystore.properties`), run:
+```bash
+VITE_API_BASE_URL=https://your-deployed-domain npm run android:apk:release
+```
+
+---
+
+## 4. Build the Release App Bundle (`.aab`)
 From the project root:
 ```bash
 npm run android:aab

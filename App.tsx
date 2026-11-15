@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { 
@@ -6,7 +6,7 @@ import {
   BloodPressureLog, BloodPressureCategory, Wound, MeetingLog, WatchTelemetryPacket 
 } from './types';
 import { 
-  MOCK_GLUCOSE, MOCK_INSULIN, MOCK_MEALS, MOCK_USER
+  MOCK_GLUCOSE, MOCK_INSULIN, MOCK_MEALS, MOCK_USER, INITIAL_MOCK_WOUNDS
 } from './constants';
 import { getHealthInsights, predictGlucose } from './services/geminiService';
 import { bleService } from './services/bluetoothService';
@@ -15,11 +15,6 @@ import { useAccessibility } from './src/contexts/AccessibilityContext';
 import Dashboard from './components/Dashboard';
 import VoiceAssistant from './components/VoiceAssistant';
 import EmergencyPanel from './components/EmergencyPanel';
-import MedicationTracker from './components/MedicationTracker';
-import MealPlanner from './components/MealPlanner';
-import DoctorHub from './components/DoctorHub';
-import DoctorPortal from './components/DoctorPortal';
-import BluetoothManager from './components/BluetoothManager';
 import Logo from './components/Logo';
 import LanguageSelector from './components/LanguageSelector';
 import LanguageChangeBanner from './components/LanguageChangeBanner';
@@ -27,11 +22,23 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
-import WoundMonitor, { INITIAL_MOCK_WOUNDS } from './components/WoundMonitor';
-import HospitalFinderView from './components/HospitalFinderView';
 import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
 import { PrivacyPolicyModal, MedicalDisclaimerModal, DeleteAccountModal } from './components/ComplianceModals';
+
+const MedicationTracker = lazy(() => import('./components/MedicationTracker'));
+const MealPlanner = lazy(() => import('./components/MealPlanner'));
+const DoctorHub = lazy(() => import('./components/DoctorHub'));
+const DoctorPortal = lazy(() => import('./components/DoctorPortal'));
+const BluetoothManager = lazy(() => import('./components/BluetoothManager'));
+const WoundMonitor = lazy(() => import('./components/WoundMonitor'));
+const HospitalFinderView = lazy(() => import('./components/HospitalFinderView'));
+
+const ViewFallback: React.FC = () => (
+  <div className="flex items-center justify-center py-16">
+    <div className="h-8 w-8 rounded-full border-4 border-sky-200 border-t-sky-500 animate-spin" aria-label="Loading view" />
+  </div>
+);
 
 const INITIAL_MOCK_BP: BloodPressureLog[] = [
   {
@@ -249,6 +256,7 @@ const AppContent: React.FC = () => {
   const [screenFlash, setScreenFlash] = useState<string | null>(null);
   const [autoProtection, setAutoProtection] = useState(true);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const dismissedAlertReadingIdRef = useRef<string | null>(null);
   const vibrationRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -333,6 +341,11 @@ const AppContent: React.FC = () => {
   const [bpPulse, setBpPulse] = useState<string>('72');
   const [bpNotes, setBpNotes] = useState<string>('');
   const [bpAlertCrisis, setBpAlertCrisis] = useState<boolean>(false);
+
+  // Activity Form States
+  const [activityDesc, setActivityDesc] = useState<string>('');
+  const [activityDuration, setActivityDuration] = useState<string>('30');
+  const [activityIntensity, setActivityIntensity] = useState<'Low' | 'Medium' | 'High'>('Medium');
   
   const { highContrast, toggleHighContrast, voiceEnabled, toggleVoice, announce, t, language } = useAccessibility();
 
@@ -538,6 +551,78 @@ const AppContent: React.FC = () => {
     setInsulinLogs(prev => [...prev, log]);
   };
 
+  const handleActivitySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const desc = activityDesc.trim();
+    const dur = parseInt(activityDuration, 10);
+    if (!desc || isNaN(dur) || dur <= 0) return;
+
+    const newAct: ActivityLog = {
+      id: `act-${Date.now()}`,
+      description: desc,
+      duration: dur,
+      intensity: activityIntensity,
+      timestamp: new Date()
+    };
+
+    setActivityLogs(prev => [newAct, ...prev]);
+    setActivityDesc('');
+    setActivityDuration('30');
+    announce(`${t('activity') || 'Activity'} logged: ${desc}, ${dur} minutes`);
+  };
+
+  const handleDismissCriticalAlert = useCallback(() => {
+    const latest = glucoseReadings[glucoseReadings.length - 1];
+    if (latest) {
+      dismissedAlertReadingIdRef.current = latest.id;
+    }
+    setIsAlertActive(false);
+    setAlertType(null);
+    setAutoCallTimer(null);
+    setScreenFlash(null);
+  }, [glucoseReadings]);
+
+  // Monitor critical glucose readings when Auto-Protection is enabled
+  useEffect(() => {
+    if (!user || userRole !== 'Patient' || !autoProtection || glucoseReadings.length === 0) {
+      return;
+    }
+    const latest = glucoseReadings[glucoseReadings.length - 1];
+    if (!latest || latest.id === dismissedAlertReadingIdRef.current) return;
+
+    if (latest.value < 70 || latest.value > 250) {
+      const nextType = latest.value < 70 ? 'LOW' : 'HIGH';
+      setAlertType(nextType);
+      setIsAlertActive(true);
+      setScreenFlash('bg-rose-600/30');
+      setAutoCallTimer((prev) => (prev === null ? 15 : prev));
+      announce(
+        nextType === 'LOW'
+          ? `Critical low glucose alert: ${latest.value} mg/dL. Take fast-acting sugar immediately.`
+          : `Critical high glucose alert: ${latest.value} mg/dL. Check ketones and contact your doctor.`
+      );
+    }
+  }, [glucoseReadings, autoProtection, user, userRole, announce]);
+
+  // Escalation countdown for Auto-Protection alert
+  useEffect(() => {
+    if (!isAlertActive || autoCallTimer === null) return;
+    if (autoCallTimer <= 0) {
+      const latest = glucoseReadings[glucoseReadings.length - 1];
+      if (latest) dismissedAlertReadingIdRef.current = latest.id;
+      setIsAlertActive(false);
+      setScreenFlash(null);
+      setAutoCallTimer(null);
+      setActiveTab('profile');
+      setSosAutoTrigger(true);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAutoCallTimer((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [isAlertActive, autoCallTimer, glucoseReadings]);
+
   useEffect(() => {
     btAutoLogRef.current = btAutoLogEnabled;
   }, [btAutoLogEnabled]);
@@ -704,17 +789,7 @@ const AppContent: React.FC = () => {
     });
   }, [announce, language]);
 
-  const handleVoiceData = (extracted: any) => {
-    if (extracted.type === 'glucose' && extracted.data?.value) {
-      setGlucoseReadings(prev => [...prev, {
-        id: Date.now().toString(),
-        value: extracted.data.value,
-        timestamp: new Date(),
-        type: 'Manual'
-      }]);
-      announce(`Voice logged glucose: ${extracted.data.value}`);
-    }
-  };
+  // Voice intent handling is wired after report & pharmacy helpers below
 
   const toggleAutoProtection = () => {
     const val = !autoProtection;
@@ -805,6 +880,140 @@ const AppContent: React.FC = () => {
   const handleContactPharmacy = () => {
     const phone = user?.pharmacyPhone || '+91 98401 99999';
     window.open(`tel:${phone}`);
+  };
+
+  const handleVoiceData = (extracted: { type: string; data: any }) => {
+    const { type, data = {} } = extracted || {};
+    if (!type) return;
+
+    switch (type) {
+      case 'glucose': {
+        const val = Number(data.value);
+        if (!isNaN(val) && val > 0) {
+          setGlucoseReadings(prev => [...prev, {
+            id: Date.now().toString(),
+            value: val,
+            timestamp: new Date(),
+            type: 'Manual'
+          }]);
+          announce(`Voice logged glucose: ${val} mg/dL`);
+        }
+        break;
+      }
+      case 'blood_pressure': {
+        const sys = Number(data.systolic);
+        const dia = Number(data.diastolic);
+        const pul = data.pulse ? Number(data.pulse) : undefined;
+        if (!isNaN(sys) && !isNaN(dia) && sys > 0 && dia > 0) {
+          const category = calculateBPCategory(sys, dia);
+          const newBp: BloodPressureLog = {
+            id: `bp-${Date.now()}`,
+            systolic: sys,
+            diastolic: dia,
+            pulse: pul && !isNaN(pul) ? pul : undefined,
+            category,
+            notes: 'Voice Logged',
+            timestamp: new Date()
+          };
+          setBloodPressureLogs(prev => [newBp, ...prev]);
+          if (category === 'Hypertensive Crisis') setBpAlertCrisis(true);
+          announce(`Voice logged blood pressure: ${sys} over ${dia}`);
+        }
+        break;
+      }
+      case 'insulin': {
+        const units = Number(data.units);
+        if (!isNaN(units) && units > 0) {
+          setInsulinLogs(prev => [...prev, {
+            id: `ins-${Date.now()}`,
+            name: data.name || 'Insulin',
+            units,
+            type: 'Rapid',
+            timestamp: new Date()
+          }]);
+          announce(`Voice logged ${units} units of insulin`);
+        }
+        break;
+      }
+      case 'meal': {
+        const desc = data.description || data.name || 'Voice Meal';
+        setMealLogs(prev => [...prev, {
+          id: `meal-${Date.now()}`,
+          description: desc,
+          carbs: Number(data.carbs) || 35,
+          sugar: Number(data.sugar) || 4,
+          timestamp: new Date()
+        }]);
+        announce(`Voice logged meal: ${desc}`);
+        break;
+      }
+      case 'activity': {
+        const desc = data.description || data.name || 'Walking / Exercise';
+        const duration = Number(data.duration) || 20;
+        const intensityRaw = String(data.intensity || 'Medium');
+        const intensity: 'Low' | 'Medium' | 'High' =
+          intensityRaw.toLowerCase() === 'high' ? 'High' :
+          intensityRaw.toLowerCase() === 'low' ? 'Low' : 'Medium';
+        setActivityLogs(prev => [{
+          id: `act-${Date.now()}`,
+          description: desc,
+          duration,
+          intensity,
+          timestamp: new Date()
+        }, ...prev]);
+        announce(`Voice logged activity: ${desc} for ${duration} minutes`);
+        break;
+      }
+      case 'meeting': {
+        const summary = data.summary || data.description || 'Consultation logged by voice';
+        const newMeeting: MeetingLog = {
+          id: `meet-${Date.now()}`,
+          title: data.title || 'Doctor Consultation',
+          participant: data.participant || user?.doctorName || 'Care Team',
+          duration: Number(data.duration) || 20,
+          summary,
+          timestamp: new Date()
+        };
+        setMeetingLogs(prev => [newMeeting, ...prev]);
+        setActiveTab('logs');
+        announce(`Meeting logged: ${newMeeting.title}`);
+        break;
+      }
+      case 'navigation': {
+        const target = String(data.tab || 'dashboard').toLowerCase();
+        if (target === 'diet' || target === 'meals' || target === 'meal') {
+          setActiveTab('logs');
+          setLogView('meal');
+        } else if (['dashboard', 'logs', 'meds', 'profile', 'doctor', 'wound', 'hospitals'].includes(target)) {
+          setActiveTab(target as any);
+        }
+        announce(`Navigating to ${target}`);
+        break;
+      }
+      case 'plan_meals':
+        setActiveTab('logs');
+        setLogView('meal');
+        setMealSubTab('plan');
+        announce('Opening AI Meal Planner');
+        break;
+      case 'download_report':
+        handleDownloadReport();
+        break;
+      case 'contact_pharmacy':
+        handleContactPharmacy();
+        break;
+      case 'emergency_sos':
+        setActiveTab('profile');
+        setSosAutoTrigger(true);
+        announce('Triggering Emergency SOS');
+        break;
+      case 'send_message_doctor':
+        setActiveTab('doctor');
+        announce('Opening Doctor Hub');
+        break;
+      default:
+        break;
+    }
   };
 
   const handleLogin = (e: React.FormEvent) => {
@@ -942,7 +1151,51 @@ const AppContent: React.FC = () => {
         </div>
       )}
       
+      <LanguageChangeBanner />
       {screenFlash && <div className={`fixed inset-0 z-[200] pointer-events-none opacity-75 ${screenFlash} animate-pulse transition-opacity duration-500`}></div>}
+
+      {user && userRole === 'Patient' && isAlertActive && (
+        <div
+          role="alert"
+          className="fixed top-16 left-0 right-0 z-[180] px-4 flex justify-center"
+        >
+          <div className="max-w-lg w-full bg-rose-600 text-white rounded-2xl shadow-2xl border-2 border-rose-300 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <i className="fas fa-triangle-exclamation text-lg animate-bounce"></i>
+              </div>
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-rose-100">
+                  {alertType === 'LOW' ? 'Critical Hypoglycemia (< 70 mg/dL)' : 'Critical Hyperglycemia (> 250 mg/dL)'}
+                </p>
+                <p className="text-sm font-bold leading-snug mt-0.5">
+                  Auto-Protection active · Escalating to SOS in {autoCallTimer ?? 0}s
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleDismissCriticalAlert}
+                className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-white text-rose-700 font-extrabold text-xs hover:bg-rose-50 cursor-pointer"
+              >
+                I&apos;m Safe / Dismiss
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDismissCriticalAlert();
+                  setActiveTab('profile');
+                  setSosAutoTrigger(true);
+                }}
+                className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-900 text-white font-extrabold text-xs hover:bg-slate-800 cursor-pointer"
+              >
+                SOS Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {!user ? (
         <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-8 text-white relative overflow-hidden">
@@ -1065,6 +1318,7 @@ const AppContent: React.FC = () => {
       ) : (
         <>
             {(userRole === 'Doctor' || userRole === 'Caregiver') ? (
+              <Suspense fallback={<ViewFallback />}>
                 <DoctorPortal
                   doctor={user}
                   onLogout={handleLogout}
@@ -1076,6 +1330,7 @@ const AppContent: React.FC = () => {
                   }}
                   onRequestDeleteAccount={() => setShowDeleteModal(true)}
                 />
+              </Suspense>
             ) : (
                 <>
                     {/* Header */}
@@ -1171,30 +1426,48 @@ const AppContent: React.FC = () => {
                             />
                         )}
                         
-                        {activeTab === 'doctor' && <DoctorHub user={user} />}
+                        {activeTab === 'doctor' && (
+                          <Suspense fallback={<ViewFallback />}>
+                            <DoctorHub user={user} />
+                          </Suspense>
+                        )}
                         
-                        {activeTab === 'meds' && <MedicationTracker logs={insulinLogs} onAddLog={handleAddInsulin} />}
+                        {activeTab === 'meds' && (
+                          <Suspense fallback={<ViewFallback />}>
+                            <MedicationTracker logs={insulinLogs} onAddLog={handleAddInsulin} />
+                          </Suspense>
+                        )}
 
                         {activeTab === 'wound' && (
+                          <Suspense fallback={<ViewFallback />}>
                             <WoundMonitor 
                                 user={user} 
                                 wounds={wounds} 
                                 onUpdateWounds={setWounds} 
                                 onBackToDashboard={() => setActiveTab('dashboard')} 
                             />
+                          </Suspense>
                         )}
 
                         {activeTab === 'hospitals' && (
                             <div className="-mx-4 sm:-mx-6 -my-4 sm:-my-6 animate-in fade-in">
+                              <Suspense fallback={<ViewFallback />}>
                                 <HospitalFinderView 
                                     onBack={() => setActiveTab('dashboard')} 
                                     patientName={user?.name}
                                     patientPhone={user?.phone}
                                     currentGlucose={currentGlucose}
                                 />
+                              </Suspense>
                             </div>
                         )}
                         
+                        {activeTab === 'meals' && (
+                          <Suspense fallback={<ViewFallback />}>
+                            <MealPlanner currentGlucose={currentGlucose} onLogMeal={(m) => setMealLogs(p => [...p, m])} />
+                          </Suspense>
+                        )}
+
                         {activeTab === 'logs' && (
                         <div className="space-y-4">
                             {/* Health Ledger Sub-Navigation */}
@@ -1402,7 +1675,9 @@ const AppContent: React.FC = () => {
                                         </button>
                                     </div>
                                     {mealSubTab === 'plan' ? (
-                                      <MealPlanner currentGlucose={currentGlucose} onLogMeal={(m) => setMealLogs(p => [...p, m])} />
+                                      <Suspense fallback={<ViewFallback />}>
+                                        <MealPlanner currentGlucose={currentGlucose} onLogMeal={(m) => setMealLogs(p => [...p, m])} />
+                                      </Suspense>
                                     ) : (
                                       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
                                           <h3 className="font-bold text-slate-800 text-sm">Quick Meal Nutrition Entry</h3>
@@ -1480,6 +1755,65 @@ const AppContent: React.FC = () => {
                                         </div>
                                         <button type="submit" className="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl shadow-lg shadow-primary/20 active:scale-[0.98] transition-all cursor-pointer">
                                             {t('save_reading') || 'Save Glucose Reading'}
+                                        </button>
+                                    </form>
+                                </div>
+                            )}
+
+                            {/* Activity Quick Entry Sub-View */}
+                            {logView === 'activity' && (
+                                <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm mb-6 animate-in fade-in duration-200">
+                                    <h2 className="text-lg font-bold text-slate-800 mb-5 flex items-center space-x-3">
+                                        <div className="w-10 h-10 rounded-full bg-accent/10 text-accent flex items-center justify-center">
+                                            <i className="fas fa-person-running text-base"></i>
+                                        </div>
+                                        <span>{t('log_activity') || 'Log Physical Activity'}</span>
+                                    </h2>
+                                    <form onSubmit={handleActivitySubmit} className="space-y-4">
+                                        <div className="space-y-1">
+                                            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Activity Description</label>
+                                            <input
+                                                type="text"
+                                                value={activityDesc}
+                                                onChange={(e) => setActivityDesc(e.target.value)}
+                                                placeholder="e.g. Brisk Morning Walk, Yoga, Cycling"
+                                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                                                required
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="space-y-1">
+                                                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Duration (Minutes)</label>
+                                                <input
+                                                    type="number"
+                                                    min="1"
+                                                    max="480"
+                                                    value={activityDuration}
+                                                    onChange={(e) => setActivityDuration(e.target.value)}
+                                                    placeholder="30"
+                                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                                                    required
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Intensity</label>
+                                                <select
+                                                    value={activityIntensity}
+                                                    onChange={(e) => setActivityIntensity(e.target.value as 'Low' | 'Medium' | 'High')}
+                                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                                                >
+                                                    <option value="Low">Low (Gentle)</option>
+                                                    <option value="Medium">Medium (Brisk)</option>
+                                                    <option value="High">High (Vigorous)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            className="w-full bg-accent hover:bg-accent-dark text-white font-bold py-3.5 rounded-xl shadow-lg shadow-accent/20 active:scale-[0.98] transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                                        >
+                                            <i className="fas fa-person-walking"></i>
+                                            <span>Save Activity Log</span>
                                         </button>
                                     </form>
                                 </div>
@@ -1578,25 +1912,30 @@ const AppContent: React.FC = () => {
                                 )}
                             </div>
 
+                            {/* Mobile App Install & Download Card */}
+                            <PWAInstallButton variant="card" />
+
                             {/* Multi-Language Selection Card */}
                             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
                                 <LanguageSelector variant="full" />
                             </div>
 
                             {/* Bluetooth Smartwatch Manager Integration */}
-                            <BluetoothManager 
-                                onReadingReceived={handleBluetoothReading} 
-                                onDeviceStatusChange={handleDeviceStatusChange}
-                                isDeviceConnected={btConnected}
-                                connectedDeviceName={btDeviceName}
-                                isSimulatingMode={btSimulating}
-                                autoLogEnabled={btAutoLogEnabled}
-                                latestTelemetry={watchTelemetry}
-                                logCount={watchLogCount}
-                                onToggleAutoLog={handleToggleWatchAutoLog}
-                                onStartSimulation={handleStartSimulation}
-                                onStopSimulation={handleStopSimulation}
-                            />
+                            <Suspense fallback={<ViewFallback />}>
+                              <BluetoothManager 
+                                  onReadingReceived={handleBluetoothReading} 
+                                  onDeviceStatusChange={handleDeviceStatusChange}
+                                  isDeviceConnected={btConnected}
+                                  connectedDeviceName={btDeviceName}
+                                  isSimulatingMode={btSimulating}
+                                  autoLogEnabled={btAutoLogEnabled}
+                                  latestTelemetry={watchTelemetry}
+                                  logCount={watchLogCount}
+                                  onToggleAutoLog={handleToggleWatchAutoLog}
+                                  onStartSimulation={handleStartSimulation}
+                                  onStopSimulation={handleStopSimulation}
+                              />
+                            </Suspense>
 
                             {/* Auto Protection Toggle */}
                             <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between">

@@ -95,5 +95,38 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, '.'),
     }
-  }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) {
+            return 'charts-vendor';
+          }
+          if (id.includes('html2canvas')) {
+            return 'html2canvas-vendor';
+          }
+          if (id.includes('canvg') || id.includes('rgbcolor') || id.includes('stackblur-canvas') || id.includes('svg-pathdata')) {
+            return 'canvg-vendor';
+          }
+          if (id.includes('jspdf')) {
+            return 'jspdf-vendor';
+          }
+          if (id.includes('@vis.gl/react-google-maps')) {
+            return 'maps-vendor';
+          }
+          if (id.includes('@google/genai')) {
+            return 'genai-vendor';
+          }
+          if (id.includes('lucide-react')) {
+            return 'icons-vendor';
+          }
+          if (id.includes('react-dom') || id.includes('/react/')) {
+            return 'react-vendor';
+          }
+        },
+      },
+    },
+  },
 });

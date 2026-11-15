@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAccessibility } from './AccessibilityProvider';
+import { useAccessibility } from '../src/contexts/AccessibilityContext';
 
 interface EmergencyPanelProps {
   doctorName?: string;

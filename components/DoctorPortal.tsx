@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { User, DoctorMessage, HealthInsight } from '../types';
-import { useAccessibility } from './AccessibilityProvider';
+import { useAccessibility } from '../src/contexts/AccessibilityContext';
 import { MOCK_GLUCOSE, MOCK_MEALS, MOCK_INSULIN, LOGO_URL } from '../constants';
 import HospitalFinderView from './HospitalFinderView';
 

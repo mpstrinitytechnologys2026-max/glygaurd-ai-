@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, DoctorMessage } from '../types';
 import { useAccessibility } from '../src/contexts/AccessibilityContext';
+import doctorAvatarImg from '../src/assets/images/doctor_anjali_avatar_1794732756359.jpg';
 
 interface DoctorHubProps {
   user: User;
@@ -307,7 +308,15 @@ const DoctorHub: React.FC<DoctorHubProps> = ({ user }) => {
               <div className="flex-1 relative flex items-center justify-center bg-slate-800">
                    <div className="text-white flex flex-col items-center">
                        <div className="w-24 h-24 rounded-full bg-slate-700 flex items-center justify-center mb-4 overflow-hidden border-2 border-slate-600 shadow-lg">
-                           <img src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&q=80&w=200&h=200" alt="Doctor avatar" className="w-full h-full object-cover" />
+                           <img
+                             src={doctorAvatarImg}
+                             alt={user.doctorName || 'Doctor avatar'}
+                             referrerPolicy="no-referrer"
+                             onError={(e) => {
+                               (e.currentTarget as HTMLImageElement).style.display = 'none';
+                             }}
+                             className="w-full h-full object-cover"
+                           />
                        </div>
                        <p className="font-extrabold text-xl text-white">{t('waiting_for_doctor') || "Waiting for Doctor..."}</p>
                    </div>
@@ -376,7 +385,15 @@ const DoctorHub: React.FC<DoctorHubProps> = ({ user }) => {
         <div className="flex flex-col gap-4 mb-5">
             <div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-[1.25rem] bg-indigo-50 flex items-center justify-center border border-indigo-100 shadow-sm relative overflow-hidden shrink-0">
-                    <img src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&q=80&w=200&h=200" alt="Doctor" className="w-full h-full object-cover" />
+                    <img
+                      src={doctorAvatarImg}
+                      alt={user.doctorName || 'Doctor'}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                      className="w-full h-full object-cover"
+                    />
                     <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-secondary border-2 border-white rounded-full"></span>
                 </div>
                 <div className="flex-1 min-w-0">

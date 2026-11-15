@@ -3,7 +3,7 @@ import { useAccessibility } from '../src/contexts/AccessibilityContext';
 import { parseVoiceInput } from '../services/geminiService';
 
 interface VoiceAssistantProps {
-  onDataExtracted: (type: string, data: any) => void;
+  onDataExtracted: (extracted: { type: string; data: any }) => void;
 }
 
 const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onDataExtracted }) => {
@@ -49,7 +49,7 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onDataExtracted }) => {
         const result = await parseVoiceInput(text);
         
         if (result && result.type && result.type !== 'unknown') {
-          onDataExtracted(result.type, result.data);
+          onDataExtracted({ type: result.type, data: result.data || {} });
           setFeedback({ type: 'success', text: t('voice_success') });
         } else {
           const msg = t('voice_unknown');

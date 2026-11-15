@@ -1,6 +1,21 @@
+import { Capacitor } from "@capacitor/core";
 import { GlucoseReading, MealLog, HealthInsight, PredictionPoint, MealPlanItem } from "../types";
 
-const API_BASE = ((import.meta as any).env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const ENV_API_BASE = ((import.meta as any).env?.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+
+export const getApiBaseUrl = (): string => {
+  if (ENV_API_BASE) return ENV_API_BASE;
+  try {
+    const override = localStorage.getItem('glyguard_api_base_url')?.trim().replace(/\/$/, '');
+    if (override) return override;
+  } catch {
+    // ignore storage access issues
+  }
+  return '';
+};
+
+const shouldUseOfflineFallbackImmediately = (): boolean =>
+  Capacitor.isNativePlatform() && !getApiBaseUrl();
 
 // Fallback data for when offline or network error
 const FALLBACK_INSIGHTS: HealthInsight[] = [
@@ -39,8 +54,11 @@ export const getHealthInsights = async (
   readings: GlucoseReading[],
   meals: MealLog[]
 ): Promise<HealthInsight[]> => {
+  if (shouldUseOfflineFallbackImmediately()) {
+    return FALLBACK_INSIGHTS;
+  }
   try {
-    const response = await fetch(`${API_BASE}/api/insights`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/insights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readings, meals }),
@@ -74,8 +92,11 @@ export const predictGlucose = async (readings: GlucoseReading[]): Promise<Predic
 };
 
 export const generateMealPlan = async (currentGlucose: number, language: string): Promise<MealPlanItem[]> => {
+  if (shouldUseOfflineFallbackImmediately()) {
+    return FALLBACK_MEAL_PLAN[language] || FALLBACK_MEAL_PLAN.en;
+  }
   try {
-    const response = await fetch(`${API_BASE}/api/meal-plan`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/meal-plan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentGlucose, language }),
@@ -94,8 +115,11 @@ export const generateMealPlan = async (currentGlucose: number, language: string)
 };
 
 export const parseVoiceInput = async (transcript: string): Promise<{ type: string; data: any }> => {
+  if (shouldUseOfflineFallbackImmediately()) {
+    return { type: 'unknown', data: {} };
+  }
   try {
-    const response = await fetch(`${API_BASE}/api/parse-voice`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/parse-voice`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transcript }),
@@ -120,7 +144,11 @@ export async function* streamGeminiResponse(
   prompt: string,
   options?: { systemInstruction?: string; model?: string }
 ): AsyncGenerator<string, void, unknown> {
-  const response = await fetch(`${API_BASE}/api/generate-stream`, {
+  if (shouldUseOfflineFallbackImmediately()) {
+    yield "Offline Mode: Connect a live server URL to stream AI clinical insights from the mobile app.";
+    return;
+  }
+  const response = await fetch(`${getApiBaseUrl()}/api/generate-stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt, ...options }),
@@ -160,8 +188,9 @@ export async function* streamGeminiResponse(
  * Connect to the server-side Gemini Live API WebSocket endpoint
  */
 export const connectLiveAssistant = (): WebSocket => {
-  if (API_BASE) {
-    const wsBase = API_BASE.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
+  const apiBase = getApiBaseUrl();
+  if (apiBase) {
+    const wsBase = apiBase.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
     return new WebSocket(`${wsBase}/live`);
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
