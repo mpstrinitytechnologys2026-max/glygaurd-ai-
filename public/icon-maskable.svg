@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgMaskGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+    <linearGradient id="shieldMaskGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#00F0FF" />
+      <stop offset="35%" stop-color="#22D3EE" />
+      <stop offset="70%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+    <linearGradient id="circuitMaskGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#60A5FA" />
+    </linearGradient>
+    <radialGradient id="dropMaskGlow" cx="50%" cy="60%" r="50%">
+      <stop offset="0%" stop-color="#0284C7" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0369A1" stop-opacity="0.08" />
+    </radialGradient>
+  </defs>
+
+  <!-- Full-bleed background for Android adaptive maskable safe zone -->
+  <rect width="512" height="512" fill="url(#bgMaskGrad)" />
+
+  <!-- Centered inside 66% safe zone (~16% margin on all sides) -->
+  <g transform="translate(86, 86) scale(3.4)">
+    <path
+      d="M 50 12 C 60 19, 74 18, 83 23 C 84 27, 85 45, 82 58 C 78 72, 65 82, 50 89 C 35 82, 22 72, 18 58 C 15 45, 16 27, 17 23 C 26 18, 40 19, 50 12 Z"
+      stroke="url(#shieldMaskGrad)"
+      stroke-width="5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      fill="rgba(6, 15, 30, 0.55)"
+    />
+    <path
+      d="M 50 28 C 50 28, 68 50, 68 62 C 68 72, 60 79, 50 79 C 40 79, 32 72, 32 62 C 32 50, 50 28, 50 28 Z"
+      stroke="url(#shieldMaskGrad)"
+      stroke-width="4.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      fill="url(#dropMaskGlow)"
+    />
+    <circle cx="43" cy="51" r="3.2" stroke="url(#circuitMaskGrad)" stroke-width="2.5" fill="none" />
+    <path d="M 38 60 L 46 60" stroke="url(#circuitMaskGrad)" stroke-width="3" stroke-linecap="round" />
+    <circle cx="53" cy="60" r="3.5" stroke="url(#circuitMaskGrad)" stroke-width="2.5" fill="none" />
+    <path d="M 41 68 L 47 68" stroke="url(#circuitMaskGrad)" stroke-width="2.8" stroke-linecap="round" />
+    <circle cx="53" cy="68" r="3" stroke="url(#circuitMaskGrad)" stroke-width="2.2" fill="none" />
+    <path d="M 54 47 C 60 52, 61 63, 58 70" stroke="url(#circuitMaskGrad)" stroke-width="2.8" stroke-linecap="round" fill="none" />
+  </g>
+</svg>

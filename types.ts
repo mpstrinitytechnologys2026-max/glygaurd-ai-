@@ -11,6 +11,7 @@ export interface User {
   doctorPhone?: string;
   emergencyContact?: string;
   emergencyContactName?: string;
+  emergencyContacts?: { id: string; name: string; phone: string }[];
   pharmacyPhone?: string;
   patients?: User[]; // For Doctor view
 }
@@ -71,6 +72,7 @@ export interface DoctorMessage {
   id: string;
   sender: 'user' | 'doctor' | 'caregiver';
   text: string;
+  imageUrl?: string;
   timestamp: Date;
 }
 
