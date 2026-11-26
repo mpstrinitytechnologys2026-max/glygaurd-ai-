@@ -13,7 +13,7 @@ const server = http.createServer(app);
 // Dev server and Nginx reverse proxy expects app to run on port 3000
 const port = (process.env.PORT && process.env.PORT !== '8080') ? Number(process.env.PORT) : 3000;
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 
 // CORS middleware for installed Android/iOS Capacitor APK clients calling this API
 const ALLOWED_ORIGIN_PATTERNS = [
@@ -48,6 +48,42 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Basic abuse protection for public API endpoints. For multi-instance deployments,
+ // enforce equivalent limits at the API gateway as well.
+const apiRequestWindows = new Map<string, { count: number; resetAt: number }>();
+const API_WINDOW_MS = 60_000;
+const API_MAX_REQUESTS_PER_WINDOW = 60;
+
+app.use('/api', (req, res, next) => {
+  const now = Date.now();
+  const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
+  let window = apiRequestWindows.get(clientKey);
+
+  if (!window || now >= window.resetAt) {
+    window = { count: 0, resetAt: now + API_WINDOW_MS };
+    apiRequestWindows.set(clientKey, window);
+  }
+
+  window.count += 1;
+  res.setHeader('RateLimit-Limit', String(API_MAX_REQUESTS_PER_WINDOW));
+  res.setHeader('RateLimit-Remaining', String(Math.max(0, API_MAX_REQUESTS_PER_WINDOW - window.count)));
+  res.setHeader('RateLimit-Reset', String(Math.ceil(window.resetAt / 1000)));
+
+  if (window.count > API_MAX_REQUESTS_PER_WINDOW) {
+    return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+  }
+  next();
+});
+
+// Periodically clear expired client windows so the in-memory limiter does not grow forever.
+const rateLimitCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, window] of apiRequestWindows) {
+    if (now >= window.resetAt) apiRequestWindows.delete(key);
+  }
+}, API_WINDOW_MS);
+rateLimitCleanup.unref();
 
 // Server-side Gemini initialization with telemetry header
 const ai = new GoogleGenAI({
