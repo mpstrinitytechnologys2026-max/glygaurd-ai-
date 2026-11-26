@@ -1308,7 +1308,7 @@ const AppContent: React.FC = () => {
                               className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 font-bold text-center tracking-[1em] focus:outline-none text-lg" 
                               required 
                             />
-                            {IS_DEMO_AUTH && <p className="text-[10px] text-slate-400 text-center mt-1">Development demo passcode: 1234</p>}
+                            {IS_DEMO_AUTH && <p className="text-[10px] text-slate-400 text-center mt-1">Demo passcode: 1234</p>}
                         </div>
                         <button type="submit" disabled={isLoginLoading} className="w-full bg-sky-500 hover:bg-sky-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-sky-900/50 disabled:opacity-50 cursor-pointer active:scale-98 transition-all">
                             {isLoginLoading ? <i className="fas fa-circle-notch fa-spin"></i> : (t('verify_login') || 'Verify & Login')}
