@@ -159,38 +159,8 @@ export class BluetoothService {
       }
     }
 
-    // 4. Try standard Heart Rate service
-    if (!foundChar) {
-      try {
-        const hrService = await server.getPrimaryService('heart_rate');
-        foundChar = await hrService.getCharacteristic('heart_rate_measurement');
-      } catch {
-        // Ignore and try next
-      }
-    }
-
-    // 5. Fallback: inspect any accessible primary service for a notify-capable characteristic
-    if (!foundChar && typeof server.getPrimaryServices === 'function') {
-      try {
-        const services = await server.getPrimaryServices();
-        for (const service of services) {
-          try {
-            const characteristics = await service.getCharacteristics();
-            const notifyChar = characteristics.find((c: any) => 
-              c.properties?.notify || c.properties?.indicate
-            );
-            if (notifyChar) {
-              foundChar = notifyChar;
-              break;
-            }
-          } catch {
-            continue;
-          }
-        }
-      } catch {
-        // Ignore fallback error
-      }
-    }
+    // Deliberately do not subscribe to heart-rate or arbitrary notify characteristics as glucose.
+    // Only the known ESP32 data characteristics and the standard glucose measurement characteristic are accepted.
 
     if (foundChar) {
       try {
@@ -218,131 +188,60 @@ export class BluetoothService {
   private parseAndDispatchReading(value: DataView, callback: (val: number) => void) {
     if (!value || value.byteLength === 0) return;
 
-    // 1. Try decoding as UTF-8 string (common for ESP32 Serial.println & smartwatch JSON packets)
+    // Accept only explicitly labelled glucose values from the configured ESP32 text/JSON
+    // characteristics. Unknown binary packets are ignored: heart-rate bytes must never
+    // be converted into a glucose reading.
     try {
       const text = this.textDecoder.decode(value).trim();
-      if (text.length > 0) {
-        // Check for JSON: e.g. {"glucose": 115, "heartRate": 76, "systolic": 120, "diastolic": 80, "spo2": 98, "steps": 450}
-        if (text.startsWith('{') && text.endsWith('}')) {
-          try {
-            const parsed = JSON.parse(text);
-            const num = parsed.glucose ?? parsed.reading ?? parsed.val ?? parsed.value;
-            if (typeof num === 'number' && num >= 30 && num <= 500) {
-              const rounded = Math.round(num);
-              callback(rounded);
-              this.emitTelemetry({
-                glucose: rounded,
-                heartRate: typeof parsed.heartRate === 'number' ? Math.round(parsed.heartRate) : (typeof parsed.hr === 'number' ? Math.round(parsed.hr) : (typeof parsed.pulse === 'number' ? Math.round(parsed.pulse) : undefined)),
-                systolicBP: typeof parsed.systolic === 'number' ? Math.round(parsed.systolic) : (typeof parsed.sys === 'number' ? Math.round(parsed.sys) : undefined),
-                diastolicBP: typeof parsed.diastolic === 'number' ? Math.round(parsed.diastolic) : (typeof parsed.dia === 'number' ? Math.round(parsed.dia) : undefined),
-                spo2: typeof parsed.spo2 === 'number' ? Math.round(parsed.spo2) : undefined,
-                steps: typeof parsed.steps === 'number' ? Math.round(parsed.steps) : undefined,
-                source: 'ble-packet',
-                timestamp: new Date()
-              });
-              return;
-            }
-          } catch {
-            // Not valid JSON, continue to regex
-          }
-        }
+      if (!text) return;
 
-        // Extract optional multi-vital fields from delimited text (e.g., "HR:74,BP:120/80,GLU:114,SPO2:98")
-        const hrMatch = text.match(/(?:hr|heart|pulse)\s*[:=]\s*(\d{2,3})/i);
-        const bpMatch = text.match(/(?:bp)\s*[:=]\s*(\d{2,3})\/(\d{2,3})/i);
-        const spo2Match = text.match(/(?:spo2|o2)\s*[:=]\s*(\d{2,3})/i);
-        const stepsMatch = text.match(/(?:steps|step)\s*[:=]\s*(\d+)/i);
+      let glucoseValue: unknown;
+      let heartRate: number | undefined;
+      let systolicBP: number | undefined;
+      let diastolicBP: number | undefined;
+      let spo2: number | undefined;
+      let steps: number | undefined;
 
-        // Pass 1: Match explicitly labeled glucose keys first so HR/BP numbers are never misread as glucose
-        const explicitGluMatch = text.match(/(?:glucose|glu|cgm|bg|val|reading|mg\/dl)\s*[:=]\s*(\d{2,3}(?:\.\d+)?)/i);
-        let glucoseMatchValue = explicitGluMatch?.[1];
+      if (text.startsWith('{') && text.endsWith('}')) {
+        const parsed = JSON.parse(text);
+        glucoseValue = parsed.glucose;
+        heartRate = typeof parsed.heartRate === 'number' ? parsed.heartRate : undefined;
+        systolicBP = typeof parsed.systolic === 'number' ? parsed.systolic : undefined;
+        diastolicBP = typeof parsed.diastolic === 'number' ? parsed.diastolic : undefined;
+        spo2 = typeof parsed.spo2 === 'number' ? parsed.spo2 : undefined;
+        steps = typeof parsed.steps === 'number' ? parsed.steps : undefined;
+      } else {
+        const glucoseMatch = text.match(/(?:glucose|glu|cgm|bg)\\s*[:=]\\s*(\\d{2,3}(?:\\.\\d+)?)/i);
+        if (!glucoseMatch) return;
+        glucoseValue = Number(glucoseMatch[1]);
 
-        // Pass 2: Fallback bare numeric extraction after stripping other labeled vital tokens
-        if (!glucoseMatchValue) {
-          const strippedText = text
-            .replace(/(?:hr|heart|pulse)\s*[:=]\s*\d{2,3}/gi, '')
-            .replace(/(?:bp)\s*[:=]\s*\d{2,3}\/\d{2,3}/gi, '')
-            .replace(/(?:spo2|o2)\s*[:=]\s*\d{2,3}/gi, '')
-            .replace(/(?:steps|step)\s*[:=]\s*\d+/gi, '');
-          const bareMatch = strippedText.match(/\b(\d{2,3}(?:\.\d+)?)\b/);
-          glucoseMatchValue = bareMatch?.[1];
-        }
-
-        if (glucoseMatchValue) {
-          const num = parseFloat(glucoseMatchValue);
-          if (!isNaN(num) && num >= 30 && num <= 500) {
-            const rounded = Math.round(num);
-            callback(rounded);
-            this.emitTelemetry({
-              glucose: rounded,
-              heartRate: hrMatch ? parseInt(hrMatch[1], 10) : undefined,
-              systolicBP: bpMatch ? parseInt(bpMatch[1], 10) : undefined,
-              diastolicBP: bpMatch ? parseInt(bpMatch[2], 10) : undefined,
-              spo2: spo2Match ? parseInt(spo2Match[1], 10) : undefined,
-              steps: stepsMatch ? parseInt(stepsMatch[1], 10) : undefined,
-              source: 'ble-packet',
-              timestamp: new Date()
-            });
-            return;
-          }
-        }
+        const hrMatch = text.match(/(?:hr|heart\\s*rate|pulse)\\s*[:=]\\s*(\\d{2,3})/i);
+        const bpMatch = text.match(/bp\\s*[:=]\\s*(\\d{2,3})\\/(\\d{2,3})/i);
+        const spo2Match = text.match(/(?:spo2|o2)\\s*[:=]\\s*(\\d{2,3})/i);
+        const stepsMatch = text.match(/(?:steps|step)\\s*[:=]\\s*(\\d+)/i);
+        heartRate = hrMatch ? Number(hrMatch[1]) : undefined;
+        systolicBP = bpMatch ? Number(bpMatch[1]) : undefined;
+        diastolicBP = bpMatch ? Number(bpMatch[2]) : undefined;
+        spo2 = spo2Match ? Number(spo2Match[1]) : undefined;
+        steps = stepsMatch ? Number(stepsMatch[1]) : undefined;
       }
+
+      if (typeof glucoseValue !== 'number' || !Number.isFinite(glucoseValue) || glucoseValue < 30 || glucoseValue > 500) return;
+
+      const glucose = Math.round(glucoseValue);
+      callback(glucose);
+      this.emitTelemetry({
+        glucose,
+        heartRate: heartRate !== undefined ? Math.round(heartRate) : undefined,
+        systolicBP: systolicBP !== undefined ? Math.round(systolicBP) : undefined,
+        diastolicBP: diastolicBP !== undefined ? Math.round(diastolicBP) : undefined,
+        spo2: spo2 !== undefined ? Math.round(spo2) : undefined,
+        steps: steps !== undefined ? Math.round(steps) : undefined,
+        source: 'ble-packet',
+        timestamp: new Date()
+      });
     } catch {
-      // Not text, proceed to binary parsing
-    }
-
-    // 2. Binary parser for standard BLE packets
-    try {
-      if (value.byteLength >= 2) {
-        // Standard Glucose measurement flag check
-        const flags = value.getUint8(0);
-        let reading = 0;
-
-        if (value.byteLength >= 4) {
-          // Could be uint16 glucose / SFLOAT
-          reading = value.getUint16(value.byteLength - 2, true);
-        } else {
-          reading = value.getUint8(1);
-        }
-
-        if (reading >= 30 && reading <= 500) {
-          callback(reading);
-          this.emitTelemetry({
-            glucose: reading,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-
-        // Heart rate fallback
-        const hr = (flags & 0x01) ? value.getUint16(1, true) : value.getUint8(1);
-        if (hr > 0) {
-          // Normalize to typical glucose range for simulation if necessary
-          const scaled = hr >= 40 && hr <= 200 ? hr : 110;
-          callback(scaled);
-          this.emitTelemetry({
-            glucose: scaled,
-            heartRate: hr,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-      } else if (value.byteLength === 1) {
-        const val = value.getUint8(0);
-        if (val >= 30 && val <= 500) {
-          callback(val);
-          this.emitTelemetry({
-            glucose: val,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("Error parsing binary BLE value:", e);
+      // Malformed JSON, non-text data, and unrecognized packets are ignored.
     }
   }
 
