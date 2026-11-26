@@ -31,3 +31,8 @@ android/.gradle/
 android/app/build/
 android/build/
 
+
+# Environment secrets (keep the safe template tracked)
+.env
+.env.*
+!.env.example
