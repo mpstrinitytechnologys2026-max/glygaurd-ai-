@@ -9,6 +9,7 @@ interface BluetoothManagerProps {
   isDeviceConnected?: boolean;
   connectedDeviceName?: string | null;
   isSimulatingMode?: boolean;
+  isSimulationAllowed?: boolean;
   autoLogEnabled?: boolean;
   latestTelemetry?: WatchTelemetryPacket | null;
   logCount?: number;
@@ -23,6 +24,7 @@ export const BluetoothManager: React.FC<BluetoothManagerProps> = ({
   isDeviceConnected,
   connectedDeviceName,
   isSimulatingMode,
+  isSimulationAllowed = false,
   autoLogEnabled = true,
   latestTelemetry,
   logCount = 0,
@@ -75,6 +77,10 @@ export const BluetoothManager: React.FC<BluetoothManagerProps> = ({
   }, [announce, onDeviceStatusChange, t]);
 
   const handleConnect = async (usePrevious = false) => {
+    if (!isSimulationAllowed) {
+      setError('Production Bluetooth glucose integration is disabled until the device protocol is validated.');
+      return;
+    }
     setIsScanning(true);
     setError(null);
     announce(t('searching_devices'));
@@ -149,6 +155,7 @@ export const BluetoothManager: React.FC<BluetoothManagerProps> = ({
   };
 
   const startSimulation = () => {
+    if (!isSimulationAllowed) return;
     setIsScanning(true);
     setTimeout(() => {
       setIsScanning(false);
@@ -401,15 +408,15 @@ export const BluetoothManager: React.FC<BluetoothManagerProps> = ({
               </span>
             </button>
 
-            {/* Demo Simulator button */}
-            <button 
+            {/* Demo/Lab simulator only; never expose simulated readings in Production. */}
+            {isSimulationAllowed && <button 
               type="button"
               onClick={startSimulation}
               className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all active:scale-95 cursor-pointer"
             >
               <i className="fas fa-flask mr-1.5 text-primary"></i> 
               {language === 'ta' ? 'டெமோ முறையில் சோதிக்க (Simulator)' : 'Test with ESP32 Simulator'}
-            </button>
+            </button>}
           </div>
 
           {error && (
