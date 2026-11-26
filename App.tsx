@@ -92,6 +92,9 @@ const getBPCategoryBadge = (category: BloodPressureCategory) => {
   }
 };
 
+// Explicitly selectable demo mode for demonstrations. Production is the safe default.
+const IS_DEMO_AUTH = import.meta.env.DEV || import.meta.env.VITE_AUTH_MODE === 'demo';
+
 const AppContent: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<'Patient' | 'Doctor' | 'Caregiver'>('Patient');
@@ -1021,7 +1024,7 @@ const AppContent: React.FC = () => {
 
     // This repository currently has demo-only authentication. Never create a
     // local mock session in a production build until a real auth provider is wired in.
-    if (!import.meta.env.DEV) {
+    if (!IS_DEMO_AUTH) {
       alert('Sign-in is not available yet. Secure phone verification has not been configured.');
       return;
     }
@@ -1226,7 +1229,7 @@ const AppContent: React.FC = () => {
                             setLoginMode(role);
                             setShowOTP(false);
                             setLoginOTP('');
-                            if (import.meta.env.DEV) {
+                            if (IS_DEMO_AUTH) {
                               if (role === 'Patient') setLoginPhone('9876543210');
                               else if (role === 'Doctor') setLoginPhone('9840123456');
                               else setLoginPhone('9840111223');
@@ -1242,7 +1245,7 @@ const AppContent: React.FC = () => {
                 </div>
 
                 {/* Demo Quick-Fill Helper — development builds only */}
-                {import.meta.env.DEV && <div className="mb-4 bg-white/5 border border-white/10 p-2.5 rounded-xl flex items-center justify-between text-xs text-slate-300">
+                {IS_DEMO_AUTH && <div className="mb-4 bg-white/5 border border-white/10 p-2.5 rounded-xl flex items-center justify-between text-xs text-slate-300">
                   <span className="font-semibold">Demo Login:</span>
                   <button 
                     type="button"
@@ -1262,7 +1265,7 @@ const AppContent: React.FC = () => {
                 {!showOTP ? (
                     <form onSubmit={(e) => {
                       e.preventDefault();
-                      if (!import.meta.env.DEV) {
+                      if (!IS_DEMO_AUTH) {
                         alert('Sign-in is not available yet. Secure phone verification has not been configured.');
                         return;
                       }
@@ -1305,7 +1308,7 @@ const AppContent: React.FC = () => {
                               className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 font-bold text-center tracking-[1em] focus:outline-none text-lg" 
                               required 
                             />
-                            {import.meta.env.DEV && <p className="text-[10px] text-slate-400 text-center mt-1">Development demo passcode: 1234</p>}
+                            {IS_DEMO_AUTH && <p className="text-[10px] text-slate-400 text-center mt-1">Development demo passcode: 1234</p>}
                         </div>
                         <button type="submit" disabled={isLoginLoading} className="w-full bg-sky-500 hover:bg-sky-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-sky-900/50 disabled:opacity-50 cursor-pointer active:scale-98 transition-all">
                             {isLoginLoading ? <i className="fas fa-circle-notch fa-spin"></i> : (t('verify_login') || 'Verify & Login')}
