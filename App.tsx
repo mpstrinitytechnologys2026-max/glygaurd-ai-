@@ -92,6 +92,9 @@ const getBPCategoryBadge = (category: BloodPressureCategory) => {
   }
 };
 
+// Explicitly selectable demo mode for demonstrations. Production is the safe default.
+const IS_DEMO_AUTH = import.meta.env.DEV || import.meta.env.VITE_AUTH_MODE === 'demo';
+
 const AppContent: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<'Patient' | 'Doctor' | 'Caregiver'>('Patient');
@@ -1018,8 +1021,16 @@ const AppContent: React.FC = () => {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (loginOTP !== '1234' && loginOTP.length < 4) {
-        alert(t('invalid_otp') || "Invalid OTP. Use demo code 1234.");
+
+    // This repository currently has demo-only authentication. Never create a
+    // local mock session in a production build until a real auth provider is wired in.
+    if (!IS_DEMO_AUTH) {
+      alert('Sign-in is not available yet. Secure phone verification has not been configured.');
+      return;
+    }
+
+    if (loginOTP !== '1234') {
+        alert(t('invalid_otp') || 'Invalid demo code. Use 1234 in development only.');
         return;
     }
     setIsLoginLoading(true);
@@ -1218,9 +1229,13 @@ const AppContent: React.FC = () => {
                             setLoginMode(role);
                             setShowOTP(false);
                             setLoginOTP('');
-                            if (role === 'Patient') setLoginPhone('9876543210');
-                            else if (role === 'Doctor') setLoginPhone('9840123456');
-                            else setLoginPhone('9840111223');
+                            if (IS_DEMO_AUTH) {
+                              if (role === 'Patient') setLoginPhone('9876543210');
+                              else if (role === 'Doctor') setLoginPhone('9840123456');
+                              else setLoginPhone('9840111223');
+                            } else {
+                              setLoginPhone('');
+                            }
                           }} 
                           className={`px-3 py-2 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${loginMode === role ? 'text-white border-b-2 border-white' : 'text-slate-400 hover:text-white'}`}
                         >
@@ -1229,8 +1244,8 @@ const AppContent: React.FC = () => {
                     ))}
                 </div>
 
-                {/* Demo Quick-Fill Helper */}
-                <div className="mb-4 bg-white/5 border border-white/10 p-2.5 rounded-xl flex items-center justify-between text-xs text-slate-300">
+                {/* Demo Quick-Fill Helper — development builds only */}
+                {IS_DEMO_AUTH && <div className="mb-4 bg-white/5 border border-white/10 p-2.5 rounded-xl flex items-center justify-between text-xs text-slate-300">
                   <span className="font-semibold">Demo Login:</span>
                   <button 
                     type="button"
@@ -1245,10 +1260,21 @@ const AppContent: React.FC = () => {
                   >
                     Auto-Fill 1234
                   </button>
-                </div>
+                </div>}
 
                 {!showOTP ? (
-                    <form onSubmit={(e) => { e.preventDefault(); setShowOTP(true); }} className="space-y-4">
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!IS_DEMO_AUTH) {
+                        alert('Sign-in is not available yet. Secure phone verification has not been configured.');
+                        return;
+                      }
+                      if (!/^\d{10}$/.test(loginPhone)) {
+                        alert('Enter a valid 10-digit mobile number.');
+                        return;
+                      }
+                      setShowOTP(true);
+                    }} className="space-y-4">
                         <div className="space-y-1">
                             <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">{t('mobile_num') || 'Mobile Number'}</label>
                             <div className="flex bg-black/20 rounded-xl border border-white/10 overflow-hidden focus-within:border-white/40">
@@ -1282,7 +1308,7 @@ const AppContent: React.FC = () => {
                               className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 font-bold text-center tracking-[1em] focus:outline-none text-lg" 
                               required 
                             />
-                            <p className="text-[10px] text-slate-400 text-center mt-1">Default demo passcode: 1234</p>
+                            {IS_DEMO_AUTH && <p className="text-[10px] text-slate-400 text-center mt-1">Demo passcode: 1234</p>}
                         </div>
                         <button type="submit" disabled={isLoginLoading} className="w-full bg-sky-500 hover:bg-sky-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-sky-900/50 disabled:opacity-50 cursor-pointer active:scale-98 transition-all">
                             {isLoginLoading ? <i className="fas fa-circle-notch fa-spin"></i> : (t('verify_login') || 'Verify & Login')}
