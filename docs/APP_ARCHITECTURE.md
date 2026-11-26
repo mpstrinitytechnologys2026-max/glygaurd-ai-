@@ -1,6 +1,6 @@
 # GlyGuard AI — Application Mode Architecture
 
-**Status:** Stage 2 design baseline  
+**Status:** Stage 2 baseline implemented in feature branch; validation still pending  
 **Date:** 2026-11-26
 
 ## Product decision
@@ -59,7 +59,7 @@ Purpose: internal engineering and research validation.
 | `ALLOWED_ORIGINS` | Explicit comma-separated origins | Backend CORS allowlist; not a replacement for authentication. |
 | `GEMINI_API_KEY` | Server secret | Backend-only Gemini credential; never expose through a Vite `VITE_*` variable. |
 
-The proposed variables are a design target. They should be introduced in a controlled change after the current branch is built and tested. Existing `VITE_AUTH_MODE` behaviour should not be silently changed until the authentication flow is migrated.
+The app now centralizes `VITE_APP_MODE` and authentication-mode decisions in `src/config/appMode.ts`. When no app mode is supplied, local Vite development defaults to Demo and deployed builds default to Production. Production forcibly selects provider authentication and cannot fall back to the fixed demo passcode. The real provider is not integrated yet, so Production sign-in remains intentionally unavailable.
 
 ## Feature classification baseline
 
@@ -68,16 +68,26 @@ The proposed variables are a design target. They should be introduced in a contr
 | Dashboard, logs, meals, medication UI | Sample data | Real account data after backend integration | Synthetic/test data |
 | Patient / Doctor / Caregiver | Sample role accounts | Verified backend roles and assigned access | Internal test roles |
 | AI insights and meal plans | Demo-safe sample/AI output | Secured AI service with safety controls | Model and prompt experiments |
-| Bluetooth | Simulator clearly labelled; test devices | Only validated supported device/protocol | Protocol and hardware experiments |
+| Bluetooth | Simulator and experimental device protocols | Disabled until the glucose device protocol is validated | Protocol and hardware experiments |
 | Wound tracking | Synthetic example photos/records | User-entered tracking with clinician disclaimer; no unvalidated diagnosis | Image/model experiments |
 | Emergency | Clearly labelled device handoff simulation | Verified alert integration and delivery status | Provider integration tests |
 | Video | Camera preview/demo only | Secure remote consultation service if implemented | WebRTC/provider experiments |
 | Video/face identity verification | Simulated UI only, labelled as demo | Only through a verified compliant identity provider if required | Provider evaluation |
 
-## Stage 2 exit criteria
+## Stage 2 implementation notes
 
-- Mode definitions and environment variables are documented.
-- Demo sample data and simulator boundaries are identified.
-- Production feature parity is preserved without adding plan/usage restrictions.
-- Lab features are identified and can be isolated without redesigning the app.
-- No production code is changed until the configuration migration can be tested.
+- Added `src/config/appMode.ts` to centralize app mode and demo-auth decisions.
+- Updated `.env.example` to select Production/provider mode by default.
+- Updated the app to pass an explicit simulation permission into BluetoothManager.
+- The Bluetooth simulator is now hidden and blocked in Production; the Bluetooth connect action is also blocked there until a real glucose-device protocol is validated.
+- Removed the heart-rate service discovery and the fallback that converted heart-rate values into glucose readings. Unknown binary BLE payloads are ignored.
+- Existing layouts and visual styling were preserved; no subscription or usage limits were added.
+- These are client-side safety gates, not backend security controls.
+
+## Stage 2 validation status
+
+- Source changes are committed to the feature branch.
+- GitHub connector review confirms the new configuration import and mode gates are present.
+- A local `npm run build` and `npm run lint` have **not** been executed in this environment. Do not treat this stage as build-verified.
+- Production still lacks real authentication, backend authorization, secure patient-data storage and a validated glucose-device integration.
+
