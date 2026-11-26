@@ -25,6 +25,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
 import { PrivacyPolicyModal, MedicalDisclaimerModal, DeleteAccountModal } from './components/ComplianceModals';
+import { APP_MODE, IS_DEMO_AUTH } from './src/config/appMode';
 
 const MedicationTracker = lazy(() => import('./components/MedicationTracker'));
 const MealPlanner = lazy(() => import('./components/MealPlanner'));
@@ -93,7 +94,7 @@ const getBPCategoryBadge = (category: BloodPressureCategory) => {
 };
 
 // Explicitly selectable demo mode for demonstrations. Production is the safe default.
-const IS_DEMO_AUTH = import.meta.env.DEV || import.meta.env.VITE_AUTH_MODE === 'demo';
+// App and authentication modes are centralized in src/config/appMode.ts.
 
 const AppContent: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -1954,6 +1955,7 @@ const AppContent: React.FC = () => {
                                   isDeviceConnected={btConnected}
                                   connectedDeviceName={btDeviceName}
                                   isSimulatingMode={btSimulating}
+                                  isSimulationAllowed={APP_MODE !== 'production'}
                                   autoLogEnabled={btAutoLogEnabled}
                                   latestTelemetry={watchTelemetry}
                                   logCount={watchLogCount}
