@@ -159,38 +159,8 @@ export class BluetoothService {
       }
     }
 
-    // 4. Try standard Heart Rate service
-    if (!foundChar) {
-      try {
-        const hrService = await server.getPrimaryService('heart_rate');
-        foundChar = await hrService.getCharacteristic('heart_rate_measurement');
-      } catch {
-        // Ignore and try next
-      }
-    }
-
-    // 5. Fallback: inspect any accessible primary service for a notify-capable characteristic
-    if (!foundChar && typeof server.getPrimaryServices === 'function') {
-      try {
-        const services = await server.getPrimaryServices();
-        for (const service of services) {
-          try {
-            const characteristics = await service.getCharacteristics();
-            const notifyChar = characteristics.find((c: any) => 
-              c.properties?.notify || c.properties?.indicate
-            );
-            if (notifyChar) {
-              foundChar = notifyChar;
-              break;
-            }
-          } catch {
-            continue;
-          }
-        }
-      } catch {
-        // Ignore fallback error
-      }
-    }
+    // Do not subscribe to heart-rate or arbitrary notification characteristics as glucose.
+    // Only the known glucose profile and explicitly defined demo ESP32 services are considered above.
 
     if (foundChar) {
       try {
@@ -315,20 +285,7 @@ export class BluetoothService {
           return;
         }
 
-        // Heart rate fallback
-        const hr = (flags & 0x01) ? value.getUint16(1, true) : value.getUint8(1);
-        if (hr > 0) {
-          // Normalize to typical glucose range for simulation if necessary
-          const scaled = hr >= 40 && hr <= 200 ? hr : 110;
-          callback(scaled);
-          this.emitTelemetry({
-            glucose: scaled,
-            heartRate: hr,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
+        // Unknown binary payloads are ignored. Never reinterpret heart-rate data as glucose.
       } else if (value.byteLength === 1) {
         const val = value.getUint8(0);
         if (val >= 30 && val <= 500) {
