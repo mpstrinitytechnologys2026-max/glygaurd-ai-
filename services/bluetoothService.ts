@@ -183,7 +183,8 @@ export class BluetoothService {
   }
 
   /**
-   * Universal data decoder: handles plain text, JSON, and binary telemetry from ESP32 / BLE
+   * Accept only explicitly labelled glucose values from known device characteristics.
+   * Unspecified binary protocols are rejected until a validated decoder exists.
    */
   private parseAndDispatchReading(value: DataView, callback: (val: number) => void) {
     if (!value || value.byteLength === 0) return;
@@ -224,7 +225,7 @@ export class BluetoothService {
         const stepsMatch = text.match(/(?:steps|step)\s*[:=]\s*(\d+)/i);
 
         // Pass 1: Match explicitly labeled glucose keys first so HR/BP numbers are never misread as glucose
-        const explicitGluMatch = text.match(/(?:glucose|glu|cgm|bg|val|reading|mg\/dl)\s*[:=]\s*(\d{2,3}(?:\.\d+)?)/i);
+        const explicitGluMatch = text.match(/(?:glucose|glu|cgm|bg|mg\/dl)\s*[:=]\s*(\d{2,3}(?:\.\d+)?)/i);
         let glucoseMatchValue = explicitGluMatch?.[1];
 
 
