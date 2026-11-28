@@ -76,19 +76,10 @@ export const getHealthInsights = async (
   }
 };
 
-export const predictGlucose = async (readings: GlucoseReading[]): Promise<PredictionPoint[]> => {
-  if (readings.length < 5) return [];
-  try {
-    const recent = readings.slice(-5);
-    const lastTime = recent[recent.length - 1].timestamp.getTime();
-    
-    return [
-      { value: recent[recent.length - 1].value, timestamp: new Date(lastTime + 30 * 60000) },
-      { value: recent[recent.length - 1].value, timestamp: new Date(lastTime + 60 * 60000) }
-    ];
-  } catch {
-    return [];
-  }
+export const predictGlucose = async (_readings: GlucoseReading[]): Promise<PredictionPoint[]> => {
+  // No clinically validated prediction model is connected yet. Do not present the
+  // latest measured value as a 30/60-minute forecast.
+  return [];
 };
 
 export const generateMealPlan = async (currentGlucose: number, language: string): Promise<MealPlanItem[]> => {
