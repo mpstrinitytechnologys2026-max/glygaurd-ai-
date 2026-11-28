@@ -159,38 +159,8 @@ export class BluetoothService {
       }
     }
 
-    // 4. Try standard Heart Rate service
-    if (!foundChar) {
-      try {
-        const hrService = await server.getPrimaryService('heart_rate');
-        foundChar = await hrService.getCharacteristic('heart_rate_measurement');
-      } catch {
-        // Ignore and try next
-      }
-    }
-
-    // 5. Fallback: inspect any accessible primary service for a notify-capable characteristic
-    if (!foundChar && typeof server.getPrimaryServices === 'function') {
-      try {
-        const services = await server.getPrimaryServices();
-        for (const service of services) {
-          try {
-            const characteristics = await service.getCharacteristics();
-            const notifyChar = characteristics.find((c: any) => 
-              c.properties?.notify || c.properties?.indicate
-            );
-            if (notifyChar) {
-              foundChar = notifyChar;
-              break;
-            }
-          } catch {
-            continue;
-          }
-        }
-      } catch {
-        // Ignore fallback error
-      }
-    }
+    // Do not subscribe to arbitrary or heart-rate characteristics as glucose sources.
+    // Only the explicitly configured glucose, Nordic UART, or GlyGuard ESP32 characteristics above are accepted.
 
     if (foundChar) {
       try {
@@ -226,7 +196,7 @@ export class BluetoothService {
         if (text.startsWith('{') && text.endsWith('}')) {
           try {
             const parsed = JSON.parse(text);
-            const num = parsed.glucose ?? parsed.reading ?? parsed.val ?? parsed.value;
+            const num = parsed.glucose ?? parsed.glucoseMgDl;
             if (typeof num === 'number' && num >= 30 && num <= 500) {
               const rounded = Math.round(num);
               callback(rounded);
@@ -257,16 +227,6 @@ export class BluetoothService {
         const explicitGluMatch = text.match(/(?:glucose|glu|cgm|bg|val|reading|mg\/dl)\s*[:=]\s*(\d{2,3}(?:\.\d+)?)/i);
         let glucoseMatchValue = explicitGluMatch?.[1];
 
-        // Pass 2: Fallback bare numeric extraction after stripping other labeled vital tokens
-        if (!glucoseMatchValue) {
-          const strippedText = text
-            .replace(/(?:hr|heart|pulse)\s*[:=]\s*\d{2,3}/gi, '')
-            .replace(/(?:bp)\s*[:=]\s*\d{2,3}\/\d{2,3}/gi, '')
-            .replace(/(?:spo2|o2)\s*[:=]\s*\d{2,3}/gi, '')
-            .replace(/(?:steps|step)\s*[:=]\s*\d+/gi, '');
-          const bareMatch = strippedText.match(/\b(\d{2,3}(?:\.\d+)?)\b/);
-          glucoseMatchValue = bareMatch?.[1];
-        }
 
         if (glucoseMatchValue) {
           const num = parseFloat(glucoseMatchValue);
@@ -291,59 +251,10 @@ export class BluetoothService {
       // Not text, proceed to binary parsing
     }
 
-    // 2. Binary parser for standard BLE packets
-    try {
-      if (value.byteLength >= 2) {
-        // Standard Glucose measurement flag check
-        const flags = value.getUint8(0);
-        let reading = 0;
-
-        if (value.byteLength >= 4) {
-          // Could be uint16 glucose / SFLOAT
-          reading = value.getUint16(value.byteLength - 2, true);
-        } else {
-          reading = value.getUint8(1);
-        }
-
-        if (reading >= 30 && reading <= 500) {
-          callback(reading);
-          this.emitTelemetry({
-            glucose: reading,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-
-        // Heart rate fallback
-        const hr = (flags & 0x01) ? value.getUint16(1, true) : value.getUint8(1);
-        if (hr > 0) {
-          // Normalize to typical glucose range for simulation if necessary
-          const scaled = hr >= 40 && hr <= 200 ? hr : 110;
-          callback(scaled);
-          this.emitTelemetry({
-            glucose: scaled,
-            heartRate: hr,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-      } else if (value.byteLength === 1) {
-        const val = value.getUint8(0);
-        if (val >= 30 && val <= 500) {
-          callback(val);
-          this.emitTelemetry({
-            glucose: val,
-            source: 'ble-packet',
-            timestamp: new Date()
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("Error parsing binary BLE value:", e);
-    }
+    // Binary BLE payloads are intentionally rejected until a device-specific,
+    // specification-compliant glucose decoder is implemented. Never infer glucose
+    // from arbitrary bytes, heart-rate packets, or an undocumented device protocol.
+    console.warn("Ignored unrecognized binary BLE payload; no validated glucose decoder is configured.");
   }
 
   emitTelemetry(packet: WatchTelemetryPacket) {
