@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const server = http.createServer(app);
 // Dev server and Nginx reverse proxy expects app to run on port 3000
-const port = (process.env.PORT && process.env.PORT !== '8080') ? Number(process.env.PORT) : 3000;
+const port = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '10mb' }));
 
