@@ -211,14 +211,14 @@ export class BluetoothService {
         spo2 = typeof parsed.spo2 === 'number' ? parsed.spo2 : undefined;
         steps = typeof parsed.steps === 'number' ? parsed.steps : undefined;
       } else {
-        const glucoseMatch = text.match(/(?:glucose|glu|cgm|bg)\\s*[:=]\\s*(\\d{2,3}(?:\\.\\d+)?)/i);
+        const glucoseMatch = text.match(/(?:glucose|glu|cgm|bg)\s*[:=]\s*(\d{2,3}(?:\.\d+)?)/i);
         if (!glucoseMatch) return;
         glucoseValue = Number(glucoseMatch[1]);
 
-        const hrMatch = text.match(/(?:hr|heart\\s*rate|pulse)\\s*[:=]\\s*(\\d{2,3})/i);
-        const bpMatch = text.match(/bp\\s*[:=]\\s*(\\d{2,3})\\/(\\d{2,3})/i);
-        const spo2Match = text.match(/(?:spo2|o2)\\s*[:=]\\s*(\\d{2,3})/i);
-        const stepsMatch = text.match(/(?:steps|step)\\s*[:=]\\s*(\\d+)/i);
+        const hrMatch = text.match(/(?:hr|heart\s*rate|pulse)\s*[:=]\s*(\d{2,3})/i);
+        const bpMatch = text.match(/bp\s*[:=]\s*(\d{2,3})\/(\d{2,3})/i);
+        const spo2Match = text.match(/(?:spo2|o2)\s*[:=]\s*(\d{2,3})/i);
+        const stepsMatch = text.match(/(?:steps|step)\s*[:=]\s*(\d+)/i);
         heartRate = hrMatch ? Number(hrMatch[1]) : undefined;
         systolicBP = bpMatch ? Number(bpMatch[1]) : undefined;
         diastolicBP = bpMatch ? Number(bpMatch[2]) : undefined;
